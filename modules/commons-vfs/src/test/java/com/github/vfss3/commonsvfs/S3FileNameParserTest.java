@@ -203,6 +203,27 @@ final class S3FileNameParserTest {
                 .hasSigningRegion("cn-north-1");
     }
 
+    @Test
+    void checkSpecialCharactersInPath() throws FileSystemException {
+        assertThat(parse("s3://bucket.s3.amazonaws.com/dir/report [2026]#1?v=2&ok=100%.txt"))
+                .hasEndpoint("s3.amazonaws.com")
+                .hasPathPrefix("bucket")
+                .hasPath("/dir/report [2026]#1?v=2&ok=100%.txt")
+                .hasType(IMAGINARY);
+
+        assertThat(parse("s3://s3.eu-west-1.amazonaws.com/bucket/folder+name/file{1}.txt"))
+                .hasEndpoint("s3.eu-west-1.amazonaws.com")
+                .hasPathPrefix("bucket")
+                .hasPath("/folder+name/file{1}.txt")
+                .hasType(IMAGINARY);
+
+        S3FileNameParser parser = new S3FileNameParser();
+        FileName base = parser.parseUri(null, null, "s3://bucket.s3.amazonaws.com/parent");
+        assertThat(new S3FileNameAssert(parser.parseUri(null, base, base.getRootURI() + "/parent/child [1]#a%b.txt")))
+                .hasPath("/parent/child [1]#a%b.txt")
+                .hasType(IMAGINARY);
+    }
+
     private S3FileNameAssert parse(String url) throws FileSystemException {
         return new S3FileNameAssert(new S3FileNameParser().parseUri(null, null, url));
     }
