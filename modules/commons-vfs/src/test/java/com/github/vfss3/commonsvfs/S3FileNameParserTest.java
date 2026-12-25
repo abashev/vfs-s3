@@ -207,7 +207,8 @@ final class S3FileNameParserTest {
     void checkSpecialCharactersInPath() throws FileSystemException {
         S3FileNameParser parser = new S3FileNameParser();
 
-        FileName special = parser.parseUri(null, null, "s3://bucket.s3.amazonaws.com/dir/report [2026]#1?v=2&ok=100%25.txt");
+        FileName special =
+                parser.parseUri(null, null, "s3://bucket.s3.amazonaws.com/dir/report [2026]#1?v=2&ok=100%25.txt");
         assertThat(new S3FileNameAssert(special))
                 .hasEndpoint("s3.amazonaws.com")
                 .hasPathPrefix("bucket")
@@ -217,7 +218,8 @@ final class S3FileNameParserTest {
         assertThat(((S3FileName) parser.parseUri(null, null, special.getURI())).getS3KeyAs(FileType.FILE))
                 .isEqualTo(((S3FileName) special).getS3KeyAs(FileType.FILE));
 
-        FileName plusAndBraces = parser.parseUri(null, null, "s3://s3.eu-west-1.amazonaws.com/bucket/folder+name/file{1}.txt");
+        FileName plusAndBraces =
+                parser.parseUri(null, null, "s3://s3.eu-west-1.amazonaws.com/bucket/folder+name/file{1}.txt");
         assertThat(new S3FileNameAssert(plusAndBraces))
                 .hasEndpoint("s3.eu-west-1.amazonaws.com")
                 .hasPathPrefix("bucket")
@@ -235,6 +237,36 @@ final class S3FileNameParserTest {
                 .hasType(IMAGINARY);
         assertThat(((S3FileName) parser.parseUri(null, base, child.getURI())).getS3KeyAs(FileType.FILE))
                 .isEqualTo(((S3FileName) child).getS3KeyAs(FileType.FILE));
+    }
+
+    @Test
+    void checkEncodedCharactersInPath() throws FileSystemException {
+        assertThat(parse("s3://bucket.s3.amazonaws.com/dir%20x/a%23b.txt"))
+                .hasPath("/dir x/a#b.txt")
+                .hasS3Key(FileType.FILE, "dir x/a#b.txt");
+
+        assertThat(parse("s3://bucket.s3.amazonaws.com/a%2520b.txt"))
+                .hasPath("/a%2520b.txt")
+                .hasS3Key(FileType.FILE, "a%20b.txt");
+
+        assertThrows(FileSystemException.class, () -> parse("s3://bucket.s3.amazonaws.com/100%.txt"));
+    }
+
+    @Test
+    void checkQueryAndFragmentWithoutPath() throws FileSystemException {
+        assertThat(parse("s3://bucket.s3.amazonaws.com?endpoint=https://storage.yandexcloud.net"))
+                .hasPathPrefix("bucket")
+                .hasPath("/")
+                .hasType(FOLDER);
+
+        assertThat(parse("s3://bucket.s3.amazonaws.com#a/b"))
+                .hasPathPrefix("bucket")
+                .hasPath("/")
+                .hasType(FOLDER);
+
+        assertThrows(
+                FileSystemException.class,
+                () -> parse("s3://my-bucket?region=ru-central1&endpoint=https://storage.yandexcloud.net"));
     }
 
     private S3FileNameAssert parse(String url) throws FileSystemException {
@@ -279,7 +311,7 @@ final class S3FileNameParserTest {
         }
 
         S3FileNameAssert hasS3Key(FileType type, String value) throws FileSystemException {
-            assertThat(file.getS3KeyAs(type)).contains(value);
+            assertThat(file.getS3KeyAs(type)).isEqualTo(value);
 
             return this;
         }

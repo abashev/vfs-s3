@@ -1,5 +1,6 @@
 package com.github.vfss3.commonsvfs.tests;
 
+import static org.apache.commons.vfs2.FileType.FILE;
 import static org.apache.commons.vfs2.FileType.FOLDER;
 import static org.apache.commons.vfs2.Selectors.EXCLUDE_SELF;
 import static org.apache.commons.vfs2.Selectors.SELECT_ALL;
@@ -10,10 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.github.vfss3.commonsvfs.S3FileName;
 import com.github.vfss3.commonsvfs.S3IntegrationContext;
+import java.util.HashSet;
+import java.util.Set;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.commons.vfs2.VFS;
+import org.apache.commons.vfs2.provider.UriParser;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -130,5 +135,31 @@ final class DirectoryOperationsTest {
         base.delete(EXCLUDE_SELF);
 
         assertEquals(1, base.findFiles(SELECT_ALL).length, "Only the folder itself should remain");
+    }
+
+    /** Step 7: list children whose names contain characters that are special in URIs (#114). */
+    @Order(7)
+    @Test
+    void listChildrenWithSpecialCharacters() throws FileSystemException {
+        FileObject folder = root.resolveFile(PREFIX + "special-names");
+        folder.createFolder();
+
+        Set<String> expected = new HashSet<>();
+
+        for (String name : new String[] {"100%.txt", "a%20b.txt", "a b.txt", "br[1].txt", "h#1.txt", "q?x=1.txt"}) {
+            folder.resolveFile(UriParser.encode(name)).createFile();
+            expected.add("dir-ops/special-names/" + name);
+        }
+
+        folder.refresh();
+
+        Set<String> actual = new HashSet<>();
+
+        for (FileObject child : folder.getChildren()) {
+            assertTrue(child.exists(), "Listed child should exist: " + child.getName());
+            actual.add(((S3FileName) child.getName()).getS3KeyAs(FILE));
+        }
+
+        assertEquals(expected, actual, "Listed children should keep their exact S3 keys");
     }
 }

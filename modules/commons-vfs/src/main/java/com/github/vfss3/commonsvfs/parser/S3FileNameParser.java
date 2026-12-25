@@ -61,8 +61,8 @@ public class S3FileNameParser extends AbstractFileNameParser {
      *       of being stripped as fragment/query components.
      *   <li>Literal {@code %} characters in the path must be escaped as {@code %25}; {@code %XX}
      *       sequences are decoded when deriving the S3 key via {@link S3FileName#getS3Key()}.
-     *   <li>URIs with no path (e.g. {@code s3://host?x=1}) are still parsed entirely by
-     *       {@link URI}, so any query or fragment is ignored.
+     *   <li>A {@code ?} or {@code #} directly after the authority (e.g. {@code s3://host?x=1})
+     *       starts a query or fragment, which is ignored.
      * </ul>
      */
     @Override
@@ -76,9 +76,24 @@ public class S3FileNameParser extends AbstractFileNameParser {
             throw new FileSystemException("vfs.impl/unknown-scheme.error", "", filename);
         }
 
-        int pathStart = filename.indexOf('/', schemeSep + 3);
-        String authorityPart = (pathStart >= 0) ? filename.substring(0, pathStart) : filename;
-        String path = (pathStart >= 0) ? filename.substring(pathStart) : "";
+        // Authority ends at the first '/', '?' or '#': a slash inside a query must not start the path
+        int authorityEnd = schemeSep + 3;
+
+        while ((authorityEnd < filename.length()) && ("/?#".indexOf(filename.charAt(authorityEnd)) < 0)) {
+            authorityEnd++;
+        }
+
+        String authorityPart = filename.substring(0, authorityEnd);
+        String path = "";
+
+        if ((authorityEnd < filename.length()) && (filename.charAt(authorityEnd) == '/')) {
+            StringBuilder sb = new StringBuilder(filename.substring(authorityEnd));
+
+            // Decode everything except %25, so "a%20b" and "a b" produce the same path
+            UriParser.canonicalizePath(sb, 0, sb.length(), this);
+
+            path = sb.toString();
+        }
 
         URI uri;
 

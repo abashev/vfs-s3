@@ -33,6 +33,11 @@ Prefix: `/dir-ops/`
 
 6. Delete children of /dir-ops/find-tests/ (EXCLUDE_SELF)
    → find SELECT_ALL → assert: 1 (only the folder itself)
+
+7. Create files inside /dir-ops/special-names/ (names are literal S3 key parts):
+     100%.txt, a%20b.txt, a b.txt, br[1].txt, h#1.txt, q?x=1.txt
+   → getChildren of /dir-ops/special-names/
+   → assert: every child exists and the S3 keys match the names exactly
 ```
 
 ## Teardown
@@ -41,4 +46,5 @@ Delete `/dir-ops/` recursively.
 
 ## Dependencies
 
-Step 2 depends on step 1. Steps 3–5 are independent of each other. Step 6 depends on step 5.
+Step 2 depends on step 1. Steps 3–5 are independent of each other. Step 6 depends on step 5. Step 7 is
+independent.
