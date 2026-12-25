@@ -51,6 +51,19 @@ public class S3FileNameParser extends AbstractFileNameParser {
 
     /**
      * Parses URI and constructs S3 file name.
+     *
+     * <p>The {@code scheme://authority} prefix is parsed with {@link URI}, while the path portion
+     * (from the first {@code /} after {@code ://}) is treated as a VFS-encoded S3 path rather
+     * than a standard URI path/query/fragment. As a result:
+     *
+     * <ul>
+     *   <li>{@code #} and {@code ?} inside the path are preserved as part of the S3 key instead
+     *       of being stripped as fragment/query components.
+     *   <li>Literal {@code %} characters in the path must be escaped as {@code %25}; {@code %XX}
+     *       sequences are decoded when deriving the S3 key via {@link S3FileName#getS3Key()}.
+     *   <li>A {@code ?} or {@code #} directly after the authority (e.g. {@code s3://host?x=1})
+     *       starts a query or fragment, which is ignored.
+     * </ul>
      */
     @Override
     public FileName parseUri(VfsComponentContext context, FileName base, String filename) throws FileSystemException {
@@ -58,10 +71,34 @@ public class S3FileNameParser extends AbstractFileNameParser {
             log.debug("Parse uri [base=" + base + ",filename=" + filename + "]");
         }
 
+        int schemeSep = filename.indexOf("://");
+        if (schemeSep < 0) {
+            throw new FileSystemException("vfs.impl/unknown-scheme.error", "", filename);
+        }
+
+        // Authority ends at the first '/', '?' or '#': a slash inside a query must not start the path
+        int authorityEnd = schemeSep + 3;
+
+        while ((authorityEnd < filename.length()) && ("/?#".indexOf(filename.charAt(authorityEnd)) < 0)) {
+            authorityEnd++;
+        }
+
+        String authorityPart = filename.substring(0, authorityEnd);
+        String path = "";
+
+        if ((authorityEnd < filename.length()) && (filename.charAt(authorityEnd) == '/')) {
+            StringBuilder sb = new StringBuilder(filename.substring(authorityEnd));
+
+            // Decode everything except %25, so "a%20b" and "a b" produce the same path
+            UriParser.canonicalizePath(sb, 0, sb.length(), this);
+
+            path = sb.toString();
+        }
+
         URI uri;
 
         try {
-            uri = new URI(filename.replace(" ", "%20"));
+            uri = new URI(authorityPart);
         } catch (URISyntaxException e) {
             throw new FileSystemException(e);
         }
@@ -109,7 +146,7 @@ public class S3FileNameParser extends AbstractFileNameParser {
 
             String bucket = hostNameMatcher.group("bucket");
             String host = uri.getHost();
-            String key = uri.getPath();
+            String key = path;
 
             if ((bucket != null) && (bucket.trim().length() > 0)) {
                 // Has bucket inside URL
@@ -119,7 +156,7 @@ public class S3FileNameParser extends AbstractFileNameParser {
                     host = "s3.amazonaws.com";
                 }
             } else {
-                final Matcher pathMatcher = PATH.matcher(uri.getPath());
+                final Matcher pathMatcher = PATH.matcher(path);
 
                 if (pathMatcher.matches()) {
                     String pathBucket = pathMatcher.group("bucket");
@@ -161,9 +198,9 @@ public class S3FileNameParser extends AbstractFileNameParser {
             String key;
 
             if ((bucket != null) && (bucket.trim().length() > 0)) {
-                key = uri.getPath();
+                key = path;
             } else {
-                final Matcher pathMatcher = PATH.matcher(uri.getPath());
+                final Matcher pathMatcher = PATH.matcher(path);
 
                 if (pathMatcher.matches()) {
                     bucket = pathMatcher.group("bucket");
@@ -194,9 +231,9 @@ public class S3FileNameParser extends AbstractFileNameParser {
             String key;
 
             if ((bucket != null) && (bucket.trim().length() > 0)) {
-                key = uri.getPath();
+                key = path;
             } else {
-                final Matcher pathMatcher = PATH.matcher(uri.getPath());
+                final Matcher pathMatcher = PATH.matcher(path);
 
                 if (pathMatcher.matches()) {
                     bucket = pathMatcher.group("bucket");
@@ -247,7 +284,7 @@ public class S3FileNameParser extends AbstractFileNameParser {
                     null,
                     bucket,
                     (region != null) ? region : DEFAULT_ALIYUN_SIGNING_REGION,
-                    uri.getPath(),
+                    path,
                     accessKey,
                     secretKey,
                     new PlatformFeaturesImpl(true, false, true, false, true));
@@ -270,7 +307,7 @@ public class S3FileNameParser extends AbstractFileNameParser {
                         "Virtual host style URLs are not supported on Oracle Cloud Storage Service  [" + filename
                                 + "]");
             } else {
-                final Matcher pathMatcher = PATH.matcher(uri.getPath());
+                final Matcher pathMatcher = PATH.matcher(path);
 
                 if (pathMatcher.matches()) {
                     bucket = pathMatcher.group("bucket");
@@ -318,7 +355,7 @@ public class S3FileNameParser extends AbstractFileNameParser {
                     null,
                     bucket,
                     region,
-                    uri.getPath(),
+                    path,
                     accessKey,
                     secretKey,
                     new PlatformFeaturesImpl(true, true, false, true, true));
@@ -349,7 +386,7 @@ public class S3FileNameParser extends AbstractFileNameParser {
                     null,
                     bucket,
                     region,
-                    uri.getPath(),
+                    path,
                     accessKey,
                     secretKey,
                     new PlatformFeaturesImpl(true, true, false, true, true));
@@ -367,7 +404,7 @@ public class S3FileNameParser extends AbstractFileNameParser {
                 host.append(':').append(uri.getPort());
             }
 
-            final Matcher pathMatcher = PATH.matcher(uri.getPath());
+            final Matcher pathMatcher = PATH.matcher(path);
 
             if (pathMatcher.matches()) {
                 S3FileName file = buildS3FileName(
