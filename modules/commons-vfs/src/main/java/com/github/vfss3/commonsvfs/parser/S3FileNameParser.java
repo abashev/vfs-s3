@@ -51,6 +51,19 @@ public class S3FileNameParser extends AbstractFileNameParser {
 
     /**
      * Parses URI and constructs S3 file name.
+     *
+     * <p>The {@code scheme://authority} prefix is parsed with {@link URI}, while the path portion
+     * (from the first {@code /} after {@code ://}) is treated as a VFS-encoded S3 path rather
+     * than a standard URI path/query/fragment. As a result:
+     *
+     * <ul>
+     *   <li>{@code #} and {@code ?} inside the path are preserved as part of the S3 key instead
+     *       of being stripped as fragment/query components.
+     *   <li>Literal {@code %} characters in the path must be escaped as {@code %25}; {@code %XX}
+     *       sequences are decoded when deriving the S3 key via {@link S3FileName#getS3Key()}.
+     *   <li>URIs with no path (e.g. {@code s3://host?x=1}) are still parsed entirely by
+     *       {@link URI}, so any query or fragment is ignored.
+     * </ul>
      */
     @Override
     public FileName parseUri(VfsComponentContext context, FileName base, String filename) throws FileSystemException {

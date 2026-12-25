@@ -205,23 +205,36 @@ final class S3FileNameParserTest {
 
     @Test
     void checkSpecialCharactersInPath() throws FileSystemException {
-        assertThat(parse("s3://bucket.s3.amazonaws.com/dir/report [2026]#1?v=2&ok=100%.txt"))
+        S3FileNameParser parser = new S3FileNameParser();
+
+        FileName special = parser.parseUri(null, null, "s3://bucket.s3.amazonaws.com/dir/report [2026]#1?v=2&ok=100%25.txt");
+        assertThat(new S3FileNameAssert(special))
                 .hasEndpoint("s3.amazonaws.com")
                 .hasPathPrefix("bucket")
-                .hasPath("/dir/report [2026]#1?v=2&ok=100%.txt")
+                .hasPath("/dir/report [2026]#1?v=2&ok=100%25.txt")
+                .hasS3Key(FileType.FILE, "dir/report [2026]#1?v=2&ok=100%.txt")
                 .hasType(IMAGINARY);
+        assertThat(((S3FileName) parser.parseUri(null, null, special.getURI())).getS3KeyAs(FileType.FILE))
+                .isEqualTo(((S3FileName) special).getS3KeyAs(FileType.FILE));
 
-        assertThat(parse("s3://s3.eu-west-1.amazonaws.com/bucket/folder+name/file{1}.txt"))
+        FileName plusAndBraces = parser.parseUri(null, null, "s3://s3.eu-west-1.amazonaws.com/bucket/folder+name/file{1}.txt");
+        assertThat(new S3FileNameAssert(plusAndBraces))
                 .hasEndpoint("s3.eu-west-1.amazonaws.com")
                 .hasPathPrefix("bucket")
                 .hasPath("/folder+name/file{1}.txt")
+                .hasS3Key(FileType.FILE, "folder+name/file{1}.txt")
                 .hasType(IMAGINARY);
+        assertThat(((S3FileName) parser.parseUri(null, null, plusAndBraces.getURI())).getS3KeyAs(FileType.FILE))
+                .isEqualTo(((S3FileName) plusAndBraces).getS3KeyAs(FileType.FILE));
 
-        S3FileNameParser parser = new S3FileNameParser();
         FileName base = parser.parseUri(null, null, "s3://bucket.s3.amazonaws.com/parent");
-        assertThat(new S3FileNameAssert(parser.parseUri(null, base, base.getRootURI() + "/parent/child [1]#a%b.txt")))
-                .hasPath("/parent/child [1]#a%b.txt")
+        FileName child = parser.parseUri(null, base, base.getRootURI() + "/parent/child [1]#a%25b.txt");
+        assertThat(new S3FileNameAssert(child))
+                .hasPath("/parent/child [1]#a%25b.txt")
+                .hasS3Key(FileType.FILE, "parent/child [1]#a%b.txt")
                 .hasType(IMAGINARY);
+        assertThat(((S3FileName) parser.parseUri(null, base, child.getURI())).getS3KeyAs(FileType.FILE))
+                .isEqualTo(((S3FileName) child).getS3KeyAs(FileType.FILE));
     }
 
     private S3FileNameAssert parse(String url) throws FileSystemException {
@@ -261,6 +274,12 @@ final class S3FileNameParserTest {
 
         S3FileNameAssert hasPath(String value) {
             assertThat(file.getPath()).isEqualTo(value);
+
+            return this;
+        }
+
+        S3FileNameAssert hasS3Key(FileType type, String value) throws FileSystemException {
+            assertThat(file.getS3KeyAs(type)).contains(value);
 
             return this;
         }

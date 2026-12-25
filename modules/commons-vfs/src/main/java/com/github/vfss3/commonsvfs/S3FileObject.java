@@ -18,6 +18,7 @@ import java.util.*;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.commons.vfs2.*;
+import org.apache.commons.vfs2.provider.UriParser;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.SdkClientException;
@@ -339,7 +340,7 @@ public class S3FileObject extends AbstractFileObject<S3FileSystem> {
         for (String commonPrefix : commonPrefixes) {
             String stripPath = commonPrefix.substring(path.length());
             if (!stripPath.equals(ROOT_PATH)) {
-                FileObject childObject = resolveFile(stripPath, CHILD);
+                FileObject childObject = resolveFile(UriParser.encode(stripPath), CHILD);
                 S3FileObject s3FileObject = (S3FileObject) FileObjectUtils.unwrap(childObject);
 
                 if (s3FileObject != null) {
@@ -354,7 +355,7 @@ public class S3FileObject extends AbstractFileObject<S3FileSystem> {
         for (S3Object summary : summaries) {
             if (!summary.key().equals(path)) {
                 final String stripPath = summary.key().substring(path.length());
-                FileObject childObject = resolveFile(stripPath, CHILD);
+                FileObject childObject = resolveFile(UriParser.encode(stripPath), CHILD);
                 S3FileObject s3FileObject = (S3FileObject) FileObjectUtils.unwrap(childObject);
 
                 if (s3FileObject != null) {
